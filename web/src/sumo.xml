@@ -1,0 +1,37 @@
+<mujoco model="Zumo planar two robot sumo">
+  <compiler angle="radian"/>
+  <option timestep="0.005" integrator="implicitfast" gravity="0 0 -9.81" solver="Newton" iterations="30"/>
+  <visual><global offwidth="960" offheight="720"/><headlight ambient=".4 .4 .4" diffuse=".7 .7 .7"/></visual>
+  <default>
+    <joint armature="0.000001"/>
+    <geom friction="0.8 0.02 0.001" solref=".015 1" solimp=".9 .95 .002" condim="3"/>
+  </default>
+  <worldbody>
+    <light pos="0 0 2" dir="0 0 -1"/>
+    <geom name="floor" type="plane" size="1.5 1.5 .1" rgba=".12 .15 .18 1" contype="0" conaffinity="0" group="0"/>
+    <geom name="white_ring" type="cylinder" pos="0 0 -0.012" size=".50 .015" rgba=".92 .94 .96 1" contype="0" conaffinity="0" group="0"/>
+    <geom name="dark_ring" type="cylinder" pos="0 0 -.010" size=".445 .015" rgba=".15 .18 .22 1" contype="0" conaffinity="0" group="0"/>
+    <body name="A" pos="-.23 0 .025">
+      <joint name="A_x" type="slide" axis="1 0 0" damping=".03"/>
+      <joint name="A_y" type="slide" axis="0 1 0" damping=".03"/>
+      <joint name="A_yaw" type="hinge" axis="0 0 1" damping=".0005"/>
+      <inertial pos="0 0 0" mass=".23" diaginertia=".00022 .00022 .00037"/>
+      <geom name="A_chassis" type="box" size=".044 .046 .019" rgba=".10 .38 .85 1" group="1"/>
+      <geom name="A_pusher" type="box" pos=".045 0 -.011" size=".007 .047 .008" rgba=".25 .32 .42 1" group="1"/>
+      <geom type="box" pos="0 .042 -.008" size=".044 .008 .012" rgba=".04 .05 .06 1" contype="0" conaffinity="0" group="2"/>
+      <geom type="box" pos="0 -.042 -.008" size=".044 .008 .012" rgba=".04 .05 .06 1" contype="0" conaffinity="0" group="2"/>
+      <geom type="box" pos=".022 0 .0195" size=".012 .010 .001" rgba=".9 .96 1 1" contype="0" conaffinity="0" group="2"/>
+    </body>
+    <body name="B" pos=".23 0 .025">
+      <joint name="B_x" type="slide" axis="1 0 0" damping=".03"/>
+      <joint name="B_y" type="slide" axis="0 1 0" damping=".03"/>
+      <joint name="B_yaw" type="hinge" axis="0 0 1" damping=".0005"/>
+      <inertial pos="0 0 0" mass=".23" diaginertia=".00022 .00022 .00037"/>
+      <geom name="B_chassis" type="box" size=".044 .046 .019" rgba=".90 .28 .12 1" group="1"/>
+      <geom name="B_pusher" type="box" pos=".045 0 -.011" size=".007 .047 .008" rgba=".25 .32 .42 1" group="1"/>
+      <geom type="box" pos="0 .042 -.008" size=".044 .008 .012" rgba=".04 .05 .06 1" contype="0" conaffinity="0" group="2"/>
+      <geom type="box" pos="0 -.042 -.008" size=".044 .008 .012" rgba=".04 .05 .06 1" contype="0" conaffinity="0" group="2"/>
+      <geom type="box" pos=".022 0 .0195" size=".012 .010 .001" rgba="1 .95 .87 1" contype="0" conaffinity="0" group="2"/>
+    </body>
+  </worldbody>
+</mujoco>

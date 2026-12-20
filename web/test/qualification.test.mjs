@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {advanceQualification,requiredWins,roundSeed,independentSeedAllowed,validationKey} from '../src/validation.js';
+const row=(wins,i,complete=true,trials=500)=>({wins,losses:trials-wins,draws:0,trials,complete,seed:roundSeed(i)});
+assert.equal(requiredWins(.9),450);
+assert.equal(advanceQualification([],row(449,0),.9).length,0);
+let q=advanceQualification([],row(450,0),.9);assert.equal(q.length,1);
+assert.equal(advanceQualification(q,row(50,1,false,50),.9).length,1);
+assert.equal(advanceQualification(q,row(449,1),.9).length,0);
+assert.throws(()=>advanceQualification(q,row(450,0),.9));
+q=advanceQualification(q,row(451,1),.9);q=advanceQualification(q,row(450,2),.9);assert.equal(q.length,3);
+assert.equal(roundSeed(1)-roundSeed(0),500);
+assert.equal(independentSeedAllowed(roundSeed(0),500),false);
+assert.equal(independentSeedAllowed(590000,500),true);
+assert.notEqual(validationKey({weights:{},opponent:'random',target:.9}),validationKey({weights:{},opponent:'random',target:.95}));
+console.log('Qualification unit tests passed: exact threshold, partial, reset, no duplicate seeds, three passes, independent range.');

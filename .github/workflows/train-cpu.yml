@@ -1,0 +1,120 @@
+name: Train and test - hosted CPU
+
+on:
+  workflow_dispatch:
+    inputs:
+      steps:
+        description: Training transitions (max 100000 on CPU)
+        type: number
+        default: 8192
+      phase:
+        description: Curriculum mode
+        type: choice
+        options: [target, auto, selfplay]
+        default: target
+      opponent:
+        description: Independent benchmark opponent
+        type: choice
+        options: [random, idle, forward, rule]
+        default: random
+      trials:
+        description: Independent test matches
+        type: number
+        default: 100
+      target:
+        description: Required empirical win rate (0 to 1)
+        type: number
+        default: 0.90
+      seed:
+        description: Independent test seed
+        type: number
+        default: 490000
+
+      validation_trials:
+        description: Matches in each training validation (inherited on full resume)
+        type: number
+        default: 100
+      reward_profile:
+        description: Inherit prior weights, reset defaults, or try finishing preset
+        type: choice
+        options: [inherit, default, finishing]
+        default: inherit
+      reward_weights:
+        description: 'Optional JSON overrides, e.g. {"push":25,"draw_penalty":10}'
+        type: string
+        default: '{}'
+      checkpoint_mode:
+        description: Seed, actor-only warmstart, or full PPO resume
+        type: choice
+        options: [seed, warmstart_best, warmstart_latest, resume_best, resume_latest]
+        default: seed
+      source_run_id:
+        description: Previous Actions run ID (numeric; blank if using seed)
+        type: string
+        default: ''
+      source_artifact:
+        description: Artifact from previous CPU or GPU training run
+        type: choice
+        options: [zumo-cpu-experiment, zumo-gpu-experiment]
+        default: zumo-cpu-experiment
+      stop_at_target:
+        description: Stop training once validation reaches the desired win rate
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  experiment:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ZUMO_STEPS: ${{ inputs.steps }}
+      ZUMO_PHASE: ${{ inputs.phase }}
+      ZUMO_OPPONENT: ${{ inputs.opponent }}
+      ZUMO_TRIALS: ${{ inputs.trials }}
+      ZUMO_TARGET: ${{ inputs.target }}
+      ZUMO_SEED: ${{ inputs.seed }}
+      ZUMO_VALIDATION_TRIALS: ${{ inputs.validation_trials }}
+      ZUMO_REWARD_PROFILE: ${{ inputs.reward_profile }}
+      ZUMO_REWARD_WEIGHTS: ${{ inputs.reward_weights }}
+      ZUMO_CHECKPOINT_MODE: ${{ inputs.checkpoint_mode }}
+      ZUMO_SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+      ZUMO_SOURCE_ARTIFACT: ${{ inputs.source_artifact }}
+      ZUMO_CHECKPOINT_DIR: ${{ inputs.checkpoint_mode != 'seed' && 'runs/previous' || '' }}
+      ZUMO_STOP_AT_TARGET: ${{ inputs.stop_at_target }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install CPU environment
+        run: python scripts/install.py --device cpu
+      - name: Validate previous run source
+        env:
+          ZUMO_ARTIFACT_TOKEN: ${{ github.token }}
+          ZUMO_TRUSTED_BRANCH: ${{ github.event.repository.default_branch }}
+        run: python scripts/checkpoint_source.py
+      - name: Download selected previous training artifact
+        if: inputs.checkpoint_mode != 'seed'
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.source_artifact }}
+          run-id: ${{ inputs.source_run_id }}
+          repository: ${{ github.repository }}
+          github-token: ${{ github.token }}
+          path: runs/previous
+      - name: Train, benchmark, export
+        run: python scripts/action_run.py --device cpu
+      - name: Save training and test results even if target is not met
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zumo-cpu-experiment
+          path: runs/action/
+          if-no-files-found: warn
+          retention-days: 14

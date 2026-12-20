@@ -1,0 +1,3 @@
+# Install PyTorch separately for your CPU/CUDA/MPS backend (see scripts/install.py).
+numpy>=1.26,<3
+mujoco>=3.2,<5

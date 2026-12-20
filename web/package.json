@@ -1,0 +1,1 @@
+{"name":"zumo-m3-training-lab","private":true,"version":"1.0.0","type":"module","scripts":{"dev":"vite --host 127.0.0.1","build":"vite build","preview":"vite preview --host 127.0.0.1"},"dependencies":{"@mujoco/mujoco":"4.2.0","@tensorflow/tfjs":"4.22.0","@tensorflow/tfjs-backend-webgpu":"4.22.0","fflate":"0.8.4"},"devDependencies":{"vite":"7.3.1"}}

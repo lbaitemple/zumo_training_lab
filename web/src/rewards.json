@@ -1,0 +1,30 @@
+{
+  "default": {
+    "win_bonus": 20.0,
+    "loss_penalty": 20.0,
+    "draw_penalty": 5.0,
+    "time_penalty": 0.025,
+    "heading": 0.35,
+    "approach": 3.0,
+    "push": 15.0,
+    "contact_bonus": 0.015,
+    "boundary_progress": 10.0,
+    "edge_penalty": 0.06,
+    "turn_penalty": 0.008,
+    "stall_penalty": 0.0
+  },
+  "finishing": {
+    "win_bonus": 30.0,
+    "loss_penalty": 30.0,
+    "draw_penalty": 10.0,
+    "time_penalty": 0.025,
+    "heading": 0.35,
+    "approach": 3.0,
+    "push": 25.0,
+    "contact_bonus": 0.0,
+    "boundary_progress": 10.0,
+    "edge_penalty": 0.06,
+    "turn_penalty": 0.008,
+    "stall_penalty": 0.03
+  }
+}

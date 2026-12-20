@@ -1,0 +1,39 @@
+name: Zumo CI - software tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-and-smoke:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install CPU environment
+        run: python scripts/install.py --device cpu
+      - name: Unit and simulator tests
+        run: python -m unittest discover -s tests -v
+      - name: Train, resume, evaluate, export and replay
+        run: python scripts/smoke.py --device cpu --out runs/ci-smoke
+      - name: Upload smoke results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-smoke-${{ matrix.os }}
+          path: runs/ci-smoke/
+          if-no-files-found: ignore
+          retention-days: 7

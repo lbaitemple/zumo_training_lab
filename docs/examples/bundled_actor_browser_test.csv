@@ -1,0 +1,2 @@
+policy,opponent,trials,wins,losses,draws,win_rate,contact_rate,seed,match_seconds,control_dt,complete
+Best validation actor,random,100,89,4,7,0.89,1,590000,150,0.1,true
