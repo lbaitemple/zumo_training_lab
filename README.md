@@ -1,4 +1,4 @@
-> **Dashboard v5:** [actor widening guide](docs/ARCHITECTURE_V5.md) — expand either hidden layer to 128 while preserving the initial policy.
+> **Dashboard v6:** [compact actor guide](docs/ARCHITECTURE_V6.md) — train fresh 4 × 4, 8 × 8, 16 × 16 and 16 × 32 actors, or widen a trained actor while preserving its initial policy.
 
 > **Dashboard v4:** browser training requires three consecutive 500-match passes on a frozen actor, default 90%. Training auto-continues after failures. See [qualification and update guide](docs/QUALIFICATION_V4.md).
 
@@ -91,7 +91,20 @@ Use the included seed or replace it with **your own actual previous best.npz**
 (e.g. from the earlier RTX 4090 V2 or a compatible Mac checkpoint). If the
 checkpoint has 6 or 10 input features, two hidden layers and two outputs in
 the V1/V2 NPZ format, the trainer can reuse and widen the actor. It will reject
-incompatible shapes or shrinking.
+incompatible shapes or weight-preserving shrinking. To train a new compact
+actor from scratch, omit `--init` and set independent hidden widths:
+
+```bash
+python train.py --device cpu --hidden-layers 4 4 --steps 1000000 --out runs/actor_4x4
+python train.py --device cpu --hidden-layers 8 8 --steps 1000000 --out runs/actor_8x8
+python train.py --device cpu --hidden-layers 16 16 --steps 1000000 --out runs/actor_16x16
+python train.py --device cpu --hidden-layers 16 32 --steps 1000000 --out runs/actor_16x32
+```
+
+To fine-tune an exported compact NPZ without widening, use matching
+`--obs` and `--hidden-layers H1 H2` with `--init path/to/actor.npz`.
+The original `--hidden N` flag remains valid for two equal-width layers.
+The Mac workflow tab can generate these commands.
 
 **Windows RTX 4090** (single-line command works in PowerShell):
 

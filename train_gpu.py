@@ -10,7 +10,7 @@ from curriculum import STAGES,DEFAULT_STAGES,stage_at,pick,easy_reset
 from reward_config import DEFAULT_REWARD,resolve_reward
 
 ROOT=Path(__file__).resolve().parent
-DEFAULTS=dict(obs=10,hidden=32,seed=42,envs=32,workers=8,rollout=256,minibatch=512,
+DEFAULTS=dict(obs=10,hidden=32,hidden_layers=None,seed=42,envs=32,workers=8,rollout=256,minibatch=512,
               epochs=6,lr=1e-4,critic_lr=3e-4,entropy=.005,phase="target",
               stage_steps=list(DEFAULT_STAGES),target_opponent="random",target_mix=.85,
               target_win_rate=.90,validation_trials=100,validation_seed=90000,
@@ -28,6 +28,8 @@ def main():
     group.add_argument("--resume",type=Path,help="restore complete PPO training checkpoint (.pt); same config")
     for key in ("hidden","seed","envs","workers","rollout","minibatch","epochs","validation_trials","validation_seed","validation_every","checkpoint_every"):
         p.add_argument("--"+key.replace("_","-"),type=int)
+    p.add_argument("--hidden-layers",type=int,nargs=2,metavar=("H1","H2"),
+                   help="independent actor hidden widths (e.g. 4 4, 8 8, 16 16, 16 32); omit --init to train from scratch")
     p.add_argument("--obs",type=int,choices=(6,10))
     for key in ("lr","critic_lr","entropy","target_mix","target_win_rate"):
         p.add_argument("--"+key.replace("_","-"),type=float)
@@ -39,6 +41,7 @@ def main():
     p.add_argument("--no-randomization",action="store_true",default=None)
     p.add_argument("--stop-at-target",action="store_true")
     a=p.parse_args()
+    if a.hidden is not None and a.hidden_layers is not None:p.error("use either --hidden or --hidden-layers, not both")
     ck=None
     if a.resume:
         # Only tensors and primitive metadata are needed; do not unpickle arbitrary objects.
@@ -59,6 +62,8 @@ def main():
         config[k]=saved if entered is None else entered
         setattr(a,k,config[k])
     if a.reward=="v1" and a.reward_weights!=DEFAULT_REWARD:p.error("custom reward weights require reward v2")
+    widths=a.hidden_layers if a.hidden_layers is not None else [a.hidden,a.hidden]
+    if len(widths)!=2 or any(not isinstance(w,int) or not 1<=w<=128 for w in widths):p.error("actor hidden widths must be integers between 1 and 128")
     counts=[a.steps,a.hidden,a.envs,a.workers,a.rollout,a.minibatch,a.epochs,a.validation_trials,a.validation_every,a.checkpoint_every,*a.stage_steps]
     if min(counts)<1 or a.seed<0 or a.validation_seed<0:p.error("counts must be positive, seeds nonnegative")
     if not (0<=a.target_mix<=1 and 0<=a.target_win_rate<=1 and a.lr>0 and a.critic_lr>0 and a.entropy>=0):p.error("invalid mix/rate/learning rate/entropy")
@@ -74,11 +79,13 @@ def main():
     out.mkdir(parents=True,exist_ok=True)
     (out/"checkpoints").mkdir(exist_ok=True)
     rng=np.random.default_rng(a.seed)
-    dims=(a.obs,a.hidden,a.hidden,2)
+    dims=(a.obs,*widths,2)
     def pack(actor):return {k:torch.from_numpy(v.copy()) for k,v in actor.params().items()}
     def unpack(data):return Actor.from_params({k:v.cpu().numpy() for k,v in data.items()})
     if ck:source=unpack(ck["actor_npz"])
-    elif a.init:source=Actor.load(a.init).widen(dims,rng)
+    elif a.init:
+        try:source=Actor.load(a.init).widen(dims,rng)
+        except ValueError as e:p.error(str(e)+"; omit --init for a new smaller actor, or use matching --obs and --hidden-layers")
     else:source=Actor(rng,dims)
     ag=GPU_PPO(source,device,a.seed,a.lr,a.critic_lr,a.entropy)
     total=update=0;best_rate=-1.;best_actor=None;best_row=None
@@ -116,7 +123,7 @@ def main():
     (out/"software.json").write_text(json.dumps({"python":sys.version,"platform":platform.platform(),
         "numpy":np.__version__,"mujoco":mujoco.__version__,"torch":torch.__version__,"device":device,
         "cuda_runtime":torch.version.cuda,"cuda_device":torch.cuda.get_device_name(0) if device=="cuda" else None},indent=2))
-    print(f"Device {device}; actor {dims}; CPU physics, {a.envs} arenas / {min(a.workers,a.envs)} workers",flush=True)
+    print(f"Device {device}; actor {source.net.dims}; CPU physics, {a.envs} arenas / {min(a.workers,a.envs)} workers",flush=True)
     print(f"Transitions {total} -> {end}; phase {a.phase}; reward {a.reward}; target {a.target_opponent} {a.target_win_rate:.0%}",flush=True)
     print("Reward weights:",json.dumps(a.reward_weights,sort_keys=True),flush=True)
     print("Resume restores training state, starts new MuJoCo episodes." if ck else "Starting new PPO optimizer/critic.",flush=True)

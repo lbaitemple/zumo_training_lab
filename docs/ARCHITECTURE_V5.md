@@ -1,5 +1,7 @@
 # Dashboard v5 — widen a pretrained actor in the browser
 
+> Historical v5 instructions. The current [Dashboard v6 compact actor guide](ARCHITECTURE_V6.md) supports fresh smaller actors as well.
+
 1. Pause training and save the current actor (.npz) or browser checkpoint.
 2. Import the existing checkpoint if it is not already loaded, then click
    Actor size near the top of the browser page.

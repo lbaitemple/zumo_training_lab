@@ -14,19 +14,24 @@ function rewards(w,preset=null){for(const k in labels)$('r_'+k).value=w[k];$('de
 $('defaultPreset').onclick=$('resetRewards').onclick=()=>rewards(profiles.default,'default');$('finishPreset').onclick=()=>rewards(profiles.finishing,'finishing');
 const config=()=>({weights:weights(),opponent:val('opponent'),target:num('target')/100,backend:val('backend'),budget:num('budget'),envs:num('envs'),rollout:num('rollout'),epochs:num('epochs'),lr:num('lr'),validationTrials:VALIDATION_TRIALS,validationEvery:num('validationEvery'),policy:val('testPolicy'),trials:num('trials'),seed:num('testSeed')});
 function notice(s,error=false){set('notice',s);$('notice').classList.toggle('error',error)}
-const available=['resizeActor','play','step','reset','train','test','saveLatest','saveJSON','loadFile','restart','jumpImport','jumpTrain','jumpTest','jumpExport','guideImport','dashboardTrain','dashboardPlay','dashboardTest','validateNow'];
+const available=['freshActor','resizeActor','play','step','reset','train','test','saveLatest','saveJSON','loadFile','restart','jumpImport','jumpTrain','jumpTest','jumpExport','guideImport','dashboardTrain','dashboardPlay','dashboardTest','validateNow'];
 let currentDims=[10,32,32,2];
 function archStatus(){
- const [ni,a,b,no]=currentDims,h1=num('actorH1'),h2=num('actorH2'),valid=Number.isInteger(h1)&&Number.isInteger(h2)&&h1>=a&&h2>=b&&h1<=128&&h2<=128,changed=h1!==a||h2!==b;
- const n=ni*h1+h1+h1*h2+h2+h2*no+no;
+ const [ni,a,b,no]=currentDims,h1=num('actorH1'),h2=num('actorH2'),valid=Number.isInteger(h1)&&Number.isInteger(h2)&&h1>=1&&h2>=1&&h1<=128&&h2<=128,changed=h1!==a||h2!==b;
+ const n=ni*h1+h1+h1*h2+h2+h2*no+no,canWiden=h1>=a&&h2>=b&&changed;
  set('actorCurrent',currentDims.join(' → '));
- set('actorProposed',valid?n.toLocaleString()+' parameters · '+(n*4/1024).toFixed(2)+' KiB':'Enter widths ≥ '+a+' and '+b+', max 128');
- $('resizeActor').disabled=!(ready&&busy==='idle'&&valid&&changed);
+ set('actorProposed',valid?n.toLocaleString()+' parameters · '+(n*4/1024).toFixed(2)+' KiB':'Enter integer widths 1–128');
+ const key=h1+','+h2;
+ $('actorPreset').value=Array.from($('actorPreset').options).some(o=>o.value===key)?key:'custom';
+ $('freshActor').disabled=!(ready&&busy==='idle'&&valid);
+ $('resizeActor').disabled=!(ready&&busy==='idle'&&valid&&canWiden);
 }
-function syncArchitecture(d){if(d.join(',')!==currentDims.join(',')){currentDims=d.slice();$('actorH1').min=d[1];$('actorH2').min=d[2];$('actorH1').value=d[1];$('actorH2').value=d[2]}archStatus()}
+function syncArchitecture(d){if(d.join(',')!==currentDims.join(',')){currentDims=d.slice();$('actorH1').value=d[1];$('actorH2').value=d[2]}archStatus()}
 for(const id of ['actorH1','actorH2'])$(id).oninput=archStatus;
+$('actorPreset').onchange=()=>{if(val('actorPreset')==='custom'){$('actorH1').focus();return}const [h1,h2]=val('actorPreset').split(',');$('actorH1').value=h1;$('actorH2').value=h2;archStatus()};
 $('jumpActor').onclick=()=>$('actorSettings').scrollIntoView({block:'start',behavior:'smooth'});
 $('resizeActor').onclick=()=>{const h1=num('actorH1'),h2=num('actorH2');if(confirm('Widen actor to '+h1+' × '+h2+'? Initial motor commands and critic are preserved. Adam and qualification reset. Save the old checkpoint first if needed.'))send('resize',{h1,h2},true)};
+$('freshActor').onclick=()=>{const h1=num('actorH1'),h2=num('actorH2');if(confirm('Start a NEW '+h1+' × '+h2+' actor from random weights? Actor, critic, Adam, training counters and validation/test results will reset. Save your current checkpoint first if needed.'))send('resize',{h1,h2,fresh:true,config:config()},true)};
 function enable(){const idle=ready&&busy==='idle';available.forEach(id=>$(id).disabled=!idle);$('saveBest').disabled=!idle||bestRate<0;$('saveTested').disabled=!idle||!hasTested;$('pause').disabled=$('dashboardPause').disabled=!['train','test','play','validate'].includes(busy);$('saveCSV').disabled=!lastTest;document.querySelectorAll('#browser input:not([type=file]):not(#traceSlider),#browser select:not(#traceView):not(#traceSeries):not(#traceRange),#resetRewards,#defaultPreset,#finishPreset').forEach(el=>el.disabled=!idle);archStatus()}
 function send(type,extra={},action=false){if(type==='load'||type==='restart'){clearRewardTraces();validationProgress=null;testProgress=null}if(action){busy=type;enable()}worker.postMessage({type,...extra})}
 $('play').onclick=()=>send('play',{config:config(),speed:num('speed')},true);$('step').onclick=()=>send('step',{config:config()},true);$('reset').onclick=()=>send('reset',{},true);
@@ -64,8 +69,8 @@ worker.onmessage=({data:m})=>{
  case 'testProgress':testProgress={...m,active:true};set('testProgress',m.done+' / '+m.trials);drawChart();break;
  case 'testResult':{const r=lastTest=m.result;testProgress={active:false};lastTestSummary={result:r,target:m.target};hasTested=m.hasTested;if(r.complete)set('testedInfo','Last tested: '+pct(r.winRate)+' · '+r.opponent+' · seed '+r.seed);set('testRate',r.trials?pct(r.winRate):'—');set('testWLD',[r.wins,r.losses,r.draws].join(' / '));set('testContact',r.trials?pct(r.contactRate):'—');const outcome=!r.complete?'PARTIAL TEST':r.winRate>=m.target?'TARGET MET':'TARGET NOT MET';set('testDetail',outcome+' · '+r.label+' · '+r.opponent+' · seed '+r.seed+' · 95% Wilson CI '+pct(r.ci[0])+'–'+pct(r.ci[1]));set('testProgress',r.trials+' / '+r.requested);drawChart();enable();break}
  case 'download':download(m.name,m.data,m.mime);break;
- case 'resized':{validationProgress=null;testProgress=null;lastTest=null;lastTestSummary=null;hasTested=false;clearRewardTraces();set('testRate','—');set('testWLD','—');set('testContact','—');set('testProgress','');set('testDetail','Actor resized: run a fresh independent test.');set('testedInfo','Complete an independent test first.');set('loadedPolicy','Widened: '+m.before+' → '+m.after);break}
- case 'loaded':set('loadedPolicy','Loaded: '+m.name);break;
+ case 'resized':{validationProgress=null;testProgress=null;lastTest=null;lastTestSummary=null;hasTested=false;clearRewardTraces();set('testRate','—');set('testWLD','—');set('testContact','—');set('testProgress','');set('testDetail','Actor resized: run a fresh independent test.');set('testedInfo','Complete an independent test first.');if(m.fresh){$('progressBar').style.width='0%';set('progressLabel','No training run yet');set('lossStat','Actor loss —');set('speedStat','— steps/s')}set('loadedPolicy',(m.fresh?'New actor: ':'Widened actor: ')+m.after);break}
+ case 'loaded':lastTest=null;lastTestSummary=null;testProgress=null;hasTested=false;set('testRate','—');set('testWLD','—');set('testContact','—');set('testProgress','');set('testDetail','Run a fresh independent test.');set('testedInfo','Complete an independent test first.');$('progressBar').style.width='0%';set('progressLabel','No active training run');set('lossStat','Actor loss —');set('speedStat','— steps/s');set('loadedPolicy','Loaded: '+m.name);drawChart();enable();break;
  case 'config':rewards(m.weights);$('opponent').value=m.opponent;$('target').value=m.target*100;$('target').oninput();if(m.ui){for(const id of ['backend','budget','envs','rollout','epochs','lr','validationEvery','trials'])if(m.ui[id]!==undefined)$(id).value=m.ui[id];if(m.ui.seed!==undefined)$('testSeed').value=m.ui.seed;if(m.ui.policy!==undefined)$('testPolicy').value=m.ui.policy;}drawChart();break;
  }
 };
@@ -93,13 +98,14 @@ const q=s=>"'"+String(s).replaceAll("'","'\"'\"'")+"'",cmd=(base,args)=>base+' \
 function nativeCommands(){
  const mode=val('nativeMode'),dev=val('nativeDevice'),out=val('nativeOut').replace(/\/$/,''),target=num('nativeTarget')/100,opp=val('nativeOpp'),w=val('nativeReward')==='custom'?weights():profiles[val('nativeReward')];
  set('installCode','python3.12 -m venv .venv\nsource .venv/bin/activate\npython scripts/install.py --device cpu\npython scripts/verify.py --device '+dev+'\npython scripts/smoke.py --device '+dev);
- const args=['--device '+dev,'--'+mode+' '+q(val('nativeCheckpoint')),'--steps '+num('nativeSteps'),'--target-win-rate '+target,'--out '+q(out)];
- if(mode==='init'){args.push('--envs '+num('nativeEnvs')+' --workers '+num('nativeWorkers'),'--phase target --target-opponent '+opp,'--reward v2 --reward-weights '+q(JSON.stringify(w)),'--validation-trials '+num('nativeVal'),'--stop-at-target')}
- set('trainCode',cmd('python train.py',args));set('modeNote',mode==='resume'?'Full resume requires a 150-second checkpoint from this release. For prior 20-second policies or different rewards, fine-tune an NPZ actor and re-evaluate.':'Fine-tuning loads the actor and starts a fresh critic/optimizer. A .npz exported from the browser is compatible.');
- const base=['--checkpoint '+q(out+'/best.npz'),'--opponent '+opp,'--trials '+num('nativeTrials')+' --seed '+num('nativeSeed'),'--require-win-rate '+target,'--out '+q(out+'/test_'+opp+'.csv')];if(mode==='init')base.splice(3,0,'--reward v2 --reward-weights '+q(JSON.stringify(w)));
+ const args=['--device '+dev,'--steps '+num('nativeSteps'),'--target-win-rate '+target,'--out '+q(out)];
+ if(mode!=='fresh')args.push('--'+mode+' '+q(val('nativeCheckpoint')));
+ if(mode!=='resume'){args.push('--hidden-layers '+val('nativeArchitecture'),'--envs '+num('nativeEnvs')+' --workers '+num('nativeWorkers'),'--phase target --target-opponent '+opp,'--reward v2 --reward-weights '+q(JSON.stringify(w)),'--validation-trials '+num('nativeVal'),'--stop-at-target')}
+ set('trainCode',cmd('python train.py',args));set('modeNote',mode==='resume'?'Full resume requires a 150-second checkpoint from this release. For prior 20-second policies or different rewards, fine-tune an NPZ actor and re-evaluate.':mode==='fresh'?'Starts a new randomly initialized actor, critic and optimizer. Use a new output folder for each architecture.':'Fine-tuning loads the actor and starts a fresh critic/optimizer. Select matching or larger widths. For a smaller actor, use Train fresh actor.');
+ const base=['--checkpoint '+q(out+'/best.npz'),'--opponent '+opp,'--trials '+num('nativeTrials')+' --seed '+num('nativeSeed'),'--require-win-rate '+target,'--out '+q(out+'/test_'+opp+'.csv')];if(mode!=='resume')base.splice(3,0,'--reward v2 --reward-weights '+q(JSON.stringify(w)));
  set('testCode',cmd('python test.py',base));
  set('exportCode','python demo.py --checkpoint '+q(out+'/best.npz')+' --opponent '+opp+' --headless --out '+q(out+'/replay.html')+'\nopen '+q(out+'/replay.html')+'\n\npython export.py --checkpoint '+q(out+'/best.npz')+' --out '+q(out+'/zumo_actor.h'));
- for(const id of ['nativeEnvs','nativeWorkers','nativeReward','nativeVal'])$(id).disabled=mode==='resume';
+ for(const id of ['nativeEnvs','nativeWorkers','nativeReward','nativeVal','nativeArchitecture'])$(id).disabled=mode==='resume';$('nativeCheckpoint').disabled=mode==='fresh';
 }
 $('nativeMode').onchange=()=>{$('nativeCheckpoint').value=val('nativeMode')==='resume'?'runs/m3_v3/latest.pt':'policies/seed.npz';nativeCommands()};
 document.querySelectorAll('#mac input:not([type=file]),#mac select').forEach(el=>el.addEventListener('input',nativeCommands));

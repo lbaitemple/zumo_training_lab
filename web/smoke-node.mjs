@@ -30,5 +30,17 @@ console.log('Real MuJoCo widening smoke: identical four-match outcomes, contacts
 res=await waitIdle({type:'download',kind:'latest'});await fs.writeFile(path.join(temp,'zumo_browser_actor.npz'),res.find(x=>x.type==='download').data);
 res=await waitIdle({type:'download',kind:'json'});const data=res.find(x=>x.type==='download').data;await fs.writeFile(path.join(temp,'zumo_browser_checkpoint.json'),data);
 await waitIdle({type:'load',name:'checkpoint.json',data:new TextEncoder().encode(data)});
+// Compact actors must also work with genuine MuJoCo observations, not just mocked rollouts.
+for(const [h1,h2] of [[4,4],[8,8],[16,16],[16,32]]){
+ const expected=[10,h1,h2,2].join(',');
+ res=await waitIdle({type:'resize',h1,h2,fresh:true,config});
+ if(!res.some(x=>x.type==='stats'&&x.dims.join(',')===expected&&x.steps===0&&x.updates===0))throw Error('Compact actor not initialized: '+expected);
+ await waitIdle({type:'step',config});
+ res=await waitIdle({type:'download',kind:'latest'});
+ const bytes=res.find(x=>x.type==='download').data;
+ res=await waitIdle({type:'load',name:'compact.npz',data:bytes});
+ if(!res.some(x=>x.type==='stats'&&x.dims.join(',')===expected))throw Error('Compact NPZ reload failed: '+expected);
+}
+console.log('Real MuJoCo compact smoke: all four sizes initialized, stepped and reloaded from NPZ.');
 console.log('SMOKE PASSED. Checkpoints:',temp);
 await fs.unlink('.smoke-worker.mjs');

@@ -181,11 +181,11 @@ validation selection. Native full resume requires a 150-second checkpoint;
 use --init with a previous NPZ actor otherwise. New browser checkpoints and
 evaluation exports identify the match duration.
 
-## G. Dashboard v5: see reward and the 90% target immediately
+## G. Dashboard v6: see reward and the 90% target immediately
 
 Browser training now opens with **Live reward graph** and **Winning-rate
 progress** side by side, above the arena and training settings. Look for the
-small **Dashboard v5** build label beside the Browser training heading.
+small **Dashboard v6** build label beside the Browser training heading.
 
 - **Play match** draws the deterministic current actor's actual instantaneous
   reward. **Train / continue** runs validation, then PPO; the reward graph
@@ -245,6 +245,6 @@ A real bundled-actor browser example is included in
 performed in that baseline example, and the finished policy should be
 tested on fresh seeds.
 
-## H. Increase your actor hidden layers
+## H. Select compact or expanded actor hidden layers
 
-See [Dashboard v5 widening guide](ARCHITECTURE_V5.md). Import the existing actor first; use **Actor size** to widen either hidden layer while preserving its initial motor commands.
+See [Dashboard v6 compact actor guide](ARCHITECTURE_V6.md). Use **Actor size**, choose a preset or enter custom widths, then select **Start fresh with selected size**. If increasing the size of a trained actor, choose **Widen & keep weights** instead.

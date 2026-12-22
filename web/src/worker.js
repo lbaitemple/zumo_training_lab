@@ -111,7 +111,7 @@ async function download(kind,cfg){
 async function loadCheckpoint(data,name){
  let newA,newC,newBest=null,s=null;if(name.toLowerCase().endsWith('.npz')){newA=readNPZ(data);newC=randomNet([14+newA.dims[0],64,64,1],rng)}
  else{s=JSON.parse(new TextDecoder().decode(data));if(s.format!=='zumo-browser-ppo-v1')throw Error('Not a Zumo browser checkpoint');newA=fromJSON(s.actor,true);newC=fromJSON(s.critic,false);if(newC.dims[0]!==14+newA.dims[0])throw Error('Critic input mismatch');if(s.best)newBest=fromJSON(s.best,true);if(newBest&&newBest.dims.join(',')!==newA.dims.join(','))throw Error('Best actor mismatch');settings=getConfig({weights:s.weights,opponent:s.opponent,target:s.target})}
- const compatible=s?.matchSeconds===MATCH_SECONDS&&s?.controlDt===CONTROL_DT;if(s&&!compatible){newC=randomNet([14+newA.dims[0],64,64,1],rng);newBest=null}disposeOpt();trainedWeights=JSON.stringify(s?.trainedWeights||settings.weights);actor=newA;critic=newC;steps=compatible?number(s.steps,0,1e12,'steps'):0;updates=compatible?number(s.updates,0,1e12,'updates'):0;episodes=compatible?number(s.episodes,0,1e12,'episodes'):0;recent=[];resetBest();validationSerial=compatible&&Number.isSafeInteger(s.validationSerial)&&s.validationSerial>=0?s.validationSerial:validationSerial;if(s&&newBest){best=newBest;bestRate=number(s.bestRate,0,1,'best rate',false);bestKey=String(s.bestKey);history=Array.isArray(s.history)?s.history.filter(x=>Number.isFinite(x.steps)&&Number.isFinite(x.rate)&&Number.isFinite(x.best)).slice(-100):[];if(s.validation?.complete&&Number.isFinite(s.validation.winRate)&&s.validation.matchSeconds===MATCH_SECONDS)validation=s.validation}
+ const compatible=s?.matchSeconds===MATCH_SECONDS&&s?.controlDt===CONTROL_DT;if(s&&!compatible){newC=randomNet([14+newA.dims[0],64,64,1],rng);newBest=null}disposeOpt();trainedWeights=JSON.stringify(s?.trainedWeights||settings.weights);actor=newA;critic=newC;steps=compatible?number(s.steps,0,1e12,'steps'):0;updates=compatible?number(s.updates,0,1e12,'updates'):0;episodes=compatible?number(s.episodes,0,1e12,'episodes'):0;recent=[];resetBest();tested=null;validationSerial=compatible&&Number.isSafeInteger(s.validationSerial)&&s.validationSerial>=0?s.validationSerial:validationSerial;if(s&&newBest){best=newBest;bestRate=number(s.bestRate,0,1,'best rate',false);bestKey=String(s.bestKey);history=Array.isArray(s.history)?s.history.filter(x=>Number.isFinite(x.steps)&&Number.isFinite(x.rate)&&Number.isFinite(x.best)).slice(-100):[];if(s.validation?.complete&&Number.isFinite(s.validation.winRate)&&s.validation.matchSeconds===MATCH_SECONDS)validation=s.validation}
  send('config',{weights:settings.weights,opponent:settings.opponent,target:settings.target,ui:s?.ui});resetPreview();report();send('loaded',{name});send('notice',{text:s&&!compatible?'Previous-duration checkpoint: actor retained; critic, counters and validation reset for 150-second matches.':'Checkpoint loaded. Adam and the three-round qualification start fresh.'})
 }
 onmessage=async({data:m})=>{
@@ -121,10 +121,14 @@ onmessage=async({data:m})=>{
   if(m.type==='train')await train(m.config);
   else if(m.type==='resize'){
    const before=actor.dims.join(' → '),h1=number(m.h1,1,128,'hidden layer 1'),h2=number(m.h2,1,128,'hidden layer 2');
-   const expanded=widenActor(actor,h1,h2,rng);
-   disposeOpt();actor=expanded;resetBest();recent=[];tested=null;
-   send('resized',{before,after:actor.dims.join(' → ')});resetPreview();report();
-   send('notice',{text:'Actor widened; initial motor outputs preserved. Adam restarted; critic and total PPO transitions retained. Revalidate or Train / continue.'})
+   const fresh=m.fresh===true;
+   const next=fresh?randomNet([actor.dims[0],h1,h2,2],rng,true):widenActor(actor,h1,h2,rng);
+   if(fresh&&m.config)apply(m.config);
+   disposeOpt();actor=next;
+   if(fresh){critic=makeCritic();steps=updates=episodes=0;trainedWeights=JSON.stringify(settings.weights)}
+   resetBest();recent=[];tested=null;
+   send('resized',{before,after:actor.dims.join(' → '),fresh});resetPreview();report();
+   send('notice',{text:fresh?'New actor initialized from random weights. Critic and optimizer reset; previous validation and transition counts cleared. Train / continue to learn.':'Actor widened; initial motor outputs preserved. Adam restarted; critic and total PPO transitions retained. Revalidate or Train / continue.'})
   }
   else if(m.type==='validate'){const cfg=getConfig(m.config);cfg.validationTrials=VALIDATION_TRIALS;const key=validationKey(cfg);if(bestKey!==key){resetBest();bestKey=key}apply(cfg);setBusy('validate','Validating current actor…');report();const met=await validate(cfg);if(!abort)send('notice',{text:met?'QUALIFIED: three consecutive 500-match rounds passed. Run independent test.':'Validation below target. Train / continue to improve.'})}
   else if(m.type==='test'){apply(m.config);const qualified=qualification.length===REQUIRED_ROUNDS&&bestKey===validationKey(settings);const chosen=m.config.policy==='best'&&best&&!qualified?best:actor;const label=qualified&&chosen===actor?'Qualified champion':chosen===best?'Best single-round actor':'Latest actor';const trials=number(m.config.trials,1,1000,'test trials'),seed=number(m.config.seed,0,2e9,'seed');if(!independentSeedAllowed(seed,trials)||(seed<90200&&seed+trials>90000))throw Error('Test seeds overlap validation seeds; choose a different test seed');setBusy('test','Running independent test…');const r=await evaluate(chosen,settings.opponent,trials,seed,settings.weights,label,true);if(r.complete)tested={actor:clone(chosen),result:r,target:settings.target,weights:{...settings.weights}};send('testResult',{result:r,target:settings.target,hasTested:!!tested})}
@@ -133,7 +137,7 @@ onmessage=async({data:m})=>{
   else if(m.type==='reset'){resetPreview()}
   else if(m.type==='download')await download(m.kind,m.config);
   else if(m.type==='load')await loadCheckpoint(m.data,m.name);
-  else if(m.type==='restart'){disposeOpt();trainedWeights=JSON.stringify(settings.weights);actor=clone(seedActor);critic=makeCritic();steps=updates=episodes=0;recent=[];resetBest();resetPreview();report();send('loaded',{name:'Bundled seed policy'})}
+  else if(m.type==='restart'){disposeOpt();trainedWeights=JSON.stringify(settings.weights);actor=clone(seedActor);critic=makeCritic();steps=updates=episodes=0;recent=[];resetBest();tested=null;resetPreview();report();send('loaded',{name:'Bundled seed policy'})}
  }catch(e){send('error',{text:e.message||String(e)})}
  finally{flushTrace();busy='idle';status(abort?'Paused · committed weights retained':'Ready');abort=false}
 };

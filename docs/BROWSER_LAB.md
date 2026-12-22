@@ -2,13 +2,15 @@
 
 **[Quick start: publish, import, train and export](BROWSER_QUICKSTART.md)** also covers exact GitHub upload commands and the new tested-policy ZIP export.
 
+**[Compact actor architecture selector](ARCHITECTURE_V6.md):** select 4 × 4, 8 × 8, 16 × 16, or 16 × 32 before training.
+
 ## 1. Open the lab
 
 The site is prebuilt under `docs/lab/`. The repository root contains the Python
 training and evaluation code. On a Mac, after unzipping:
 
 ```bash
-cd ~/Downloads/Zumo_Browser_Training_Lab
+cd ~/Downloads/zumo_training_lab-main
 python3 -m http.server 8000 --directory docs
 ```
 

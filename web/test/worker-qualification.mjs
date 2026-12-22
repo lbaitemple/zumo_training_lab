@@ -41,5 +41,24 @@ await globalThis.onmessage({data:{type:'download',kind:'latest',config}});
 assert.equal(all.filter(x=>x.type==='download').at(-1).name,'latest.npz');
 await globalThis.onmessage({data:{type:'resize',h1:16,h2:64}});
 assert(all.filter(x=>x.type==='error').at(-1).text.includes('at least as large'));
+// An explicit fresh action permits reductions and starts an independent experiment.
+for(const [h1,h2] of [[4,4],[8,8],[16,16],[16,32]]){
+ await globalThis.onmessage({data:{type:'resize',h1,h2,fresh:true,config}});
+ const fresh=all.filter(x=>x.type==='stats').at(-1);
+ assert.deepEqual(fresh.dims,[10,h1,h2,2]);
+ assert.equal(fresh.steps,0);
+ assert.equal(fresh.updates,0);
+ assert.equal(fresh.episodes,0);
+ assert.equal(fresh.bestRate,-1);
+ assert.equal(fresh.qualification.length,0);
+ assert.equal(fresh.history.length,0);
+ await globalThis.onmessage({data:{type:'download',kind:'json',config}});
+ const saved=all.filter(x=>x.type==='download').at(-1);
+ const payload=JSON.parse(saved.data);
+ assert.deepEqual(payload.actor.dims,[10,h1,h2,2]);
+ assert.deepEqual(payload.critic.dims,[24,64,64,1]);
+ await globalThis.onmessage({data:{type:'load',name:'compact.json',data:new TextEncoder().encode(saved.data)}});
+ assert.deepEqual(all.filter(x=>x.type==='stats').at(-1).dims,[10,h1,h2,2]);
+}
 await fs.unlink(out);
 console.log('Worker integration passed (mock match outcomes, real PPO): 500 each, failure reset, auto training beyond budget, same actor three passes, correct export and seed protection.');
